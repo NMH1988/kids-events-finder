@@ -14,6 +14,8 @@ long-term memory on (T5.11).
 """
 
 import json
+import logging
+import uuid
 from datetime import date
 from typing import Any
 
@@ -32,6 +34,8 @@ from langgraph.types import Command, interrupt
 from src import config, family, memory
 from src.grounding import allowed_urls, enforce_grounding
 from src.safe_text import clean_ai_message
+
+logger = logging.getLogger(__name__)
 
 _SYSTEM_TEMPLATE = (config.PROMPTS_DIR / "agent_system.md").read_text(encoding="utf-8")
 
@@ -116,6 +120,22 @@ def history_for_model(
     return [*earlier, *current]
 
 
+def unique_message(message: AIMessage, messages: list[AnyMessage]) -> AIMessage:
+    """Return the model's message with an id no message in the thread has yet (T5.18)."""
+    # The history keeps one message per id: a step whose id is already used (a provider that
+    # repeats its ids) would replace an earlier step and leave its tool results without their
+    # calls. The whole thread is checked, not the trimmed history the model sees.
+    used = {m.id for m in messages if m.id is not None}
+    if message.id is None or message.id not in used:
+        return message
+    # Only the event name is logged, never an id (LEGAL_COMPLIANCE 2.10).
+    logger.warning("repeated_message_id")
+    fresh = f"{config.APP_MESSAGE_ID_PREFIX}{uuid.uuid4().hex}"
+    while fresh in used:
+        fresh = f"{config.APP_MESSAGE_ID_PREFIX}{uuid.uuid4().hex}"
+    return message.model_copy(update={"id": fresh})
+
+
 def needs_approval(message: AIMessage) -> list[dict]:
     """Return the tool calls in a message that need the parent's approval."""
     return [tc for tc in message.tool_calls if tc["name"] in config.TOOLS_REQUIRING_APPROVAL]
@@ -170,8 +190,15 @@ def build_graph(
         response = model.invoke([SystemMessage(prompt), *history_for_model(state["messages"])])
         # A lone surrogate in the model's text, tool calls or ids would break the next model
         # request and the stored history (T5.7): it becomes U+FFFD before anything uses it.
-        if isinstance(response, AIMessage):
-            response = clean_ai_message(response)
+        if not isinstance(response, AIMessage):
+            # A reply in another role (tool, user, system, developer or unknown) would skip the
+            # cleaning and the id check below and could stand in for a tool result or an
+            # instruction: only its text is kept, as the model's step (T5.18, security round 1).
+            logger.warning("unexpected_message_role")
+            response = AIMessage(content=response.content)
+        response = clean_ai_message(response)
+        # After the cleaning, which can make two ids equal (T5.18).
+        response = unique_message(response, state["messages"])
         return {"messages": [response]}
 
     def route_after_agent(state: AgentState, config: RunnableConfig) -> str:  # noqa: F811
