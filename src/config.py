@@ -83,6 +83,10 @@ CALCULATION_TOOLS: frozenset[str] = frozenset({"compare_train_tickets", "check_b
 # app tells a call that did not run from one that did without reading its text (T5.7). A fixed
 # value without the reason; the artifact is never sent to the model.
 REJECTED_BY_PARENT = "rejected_by_parent"
+# Prefix of the random id the agent node gives a model message whose id another message in the
+# thread already has, so one step never replaces another (T5.18). Followed by a UUID's 32 hex
+# digits; built from nothing in the conversation, kept in the checkpointer only.
+APP_MESSAGE_ID_PREFIX = "app-msg-"
 # The longest a made-up tool name (not one of the app's tools) is shown on the page, after its
 # hidden characters are escaped; longer names are cut with "…" (T5.7, security round 4).
 MAX_SHOWN_TOOL_NAME_CHARS = 40
