@@ -1415,6 +1415,8 @@ def test_a_reply_with_content_blocks_keeps_its_text_only(tools, calls):
     assert result.status == "done"
     stored = _stored(graph, "v9")
     _assert_reply_replaced_nothing(stored, result)
+    # The image block is gone because the grounding check stores the answer's text only
+    # (`message_text`); a change there must keep this.
     assert "unverified.example" not in json.dumps(stored[3].content)
     assert calls == [("search_knowledge_base", {"query": "zoo"})]
 
