@@ -4,7 +4,7 @@ from typing import Any
 
 from langchain_core.documents import Document
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 
@@ -14,7 +14,8 @@ from src.rag.retriever import tokenize
 class ScriptedChatModel(BaseChatModel):
     """A chat model that returns pre-written messages in order and records what it was sent."""
 
-    responses: list[AIMessage]
+    # Usually AI messages; another kind stands for a reply in another role (T5.18).
+    responses: list[BaseMessage]
     received: list[Any] = Field(default_factory=list)
 
     @property
